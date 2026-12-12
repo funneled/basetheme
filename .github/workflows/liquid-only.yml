@@ -1,0 +1,79 @@
+name: liquid-only
+
+# The reusable Liquid-only checks for tenant theme repos (Brainz spec-theme-pipeline § Liquid only,
+# decision-liquid-only, decision-js-budget). A theme repo calls it at a tag of this repo:
+#
+#   jobs:
+#     theme:
+#       uses: <owner>/theme-ci/.github/workflows/liquid-only.yml@v1
+#       with:
+#         ci-repository: <owner>/theme-ci
+#         ci-ref: v1
+#
+# It needs no secrets and runs no Shopify login. Every check fails the build on an error:
+#   - Theme Check (Shopify's @shopify/theme-check-node engine, pinned below)
+#   - scripts/theme-checks.mjs: no external JS (the /collect beacon host may be allowed), no CDN CSS,
+#     no build config, the JS budget (30 KB per file, 160 KB per page, gzipped), image sizes, stable asset names
+# Third-party actions are pinned to commit SHAs (the tag in the comment).
+on:
+  workflow_call:
+    inputs:
+      ci-repository:
+        description: This repo (owner/name), checked out for its scripts at ci-ref.
+        type: string
+        required: true
+      ci-ref:
+        description: The tag the caller's `uses:` names, so the scripts match the workflow.
+        type: string
+        required: true
+      theme-root:
+        description: The theme's folder in the caller's repo (Shopify's GitHub integration reads the root).
+        type: string
+        default: "."
+      allow-hosts:
+        description: Comma-separated hosts theme JS may beacon to (the platform's /collect host).
+        type: string
+        default: ""
+      theme-check-version:
+        description: The @shopify/theme-check-node version.
+        type: string
+        default: "4.1.0"
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+jobs:
+  liquid-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: theme
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ inputs.ci-repository }}
+          ref: ${{ inputs.ci-ref }}
+          path: .theme-ci
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Liquid-only rules and the JS budget
+        env:
+          THEME_ROOT: ${{ inputs.theme-root }}
+          NF_ALLOW_HOSTS: ${{ inputs.allow-hosts }}
+        run: node .theme-ci/scripts/theme-checks.mjs "theme/$THEME_ROOT"
+      - name: Install Theme Check
+        env:
+          VERSION: ${{ inputs.theme-check-version }}
+        run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/theme-check" "@shopify/theme-check-node@$VERSION"
+      - name: Theme Check
+        env:
+          THEME_ROOT: ${{ inputs.theme-root }}
+        run: node .theme-ci/scripts/theme-check.mjs "theme/$THEME_ROOT" --modules "$RUNNER_TEMP/theme-check"
