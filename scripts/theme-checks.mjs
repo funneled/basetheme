@@ -10,7 +10,8 @@
 //   remote-js         import/fetch/sendBeacon to another host in theme JS (assets/*.js, inline <script>);
 //                     the platform's /collect host may be allowed with --allow-host
 //   cdn-css           a stylesheet <link> or CSS @import from another host (fonts come through font_url)
-//   build-config      a package manager or bundler file anywhere in the repo
+//   build-config      a package manager or bundler file anywhere in the repo, except .github/ and the dev
+//                     tooling in .funneled/dev/ (lint, unit and e2e tests; never part of the theme)
 //   js-file-budget    an assets/*.js file over 30 KB gzipped
 //   js-page-budget    all theme JS plus every inline script over 160 KB gzipped (an upper bound for any page)
 //   image-size        an image_tag without sizes or width, or an <img> without width and height
@@ -29,6 +30,9 @@ export const THEME_FOLDERS = ["layout", "templates", "sections", "blocks", "snip
 
 const BUILD_CONFIG =
   /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|(webpack|vite|rollup|esbuild|tailwind|postcss|babel)\.config\.\w+|\.babelrc|tsconfig\.json)$/;
+
+/** Folders where tooling config is allowed: CI, and the theme repo's lint/test tooling (never a theme build). */
+export const DEV_TOOLING = [".github/", ".funneled/dev/"];
 
 const walk = (dir) =>
   readdirSync(dir).flatMap((name) => {
@@ -62,7 +66,9 @@ export function checkTheme(root, options = {}) {
   const add = (rule, file, line, message) => offences.push({ rule, file, line, message });
 
   const all = walk(repoRoot).map((p) => toPosix(relative(repoRoot, p)));
-  for (const f of all) if (!f.startsWith(".github/") && BUILD_CONFIG.test(f)) add("build-config", f, 1, "no package manager or bundler config in a theme repo");
+  for (const f of all)
+    if (!DEV_TOOLING.some((dir) => f.startsWith(dir)) && BUILD_CONFIG.test(f))
+      add("build-config", f, 1, "no package manager or bundler config in a theme repo");
 
   const themeFiles = walk(root)
     .map((p) => toPosix(relative(root, p)))

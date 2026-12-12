@@ -34,6 +34,10 @@ on:
         description: Comma-separated hosts theme JS may beacon to (the platform's /collect host).
         type: string
         default: ""
+      theme-check:
+        description: Run Theme Check here. Theme repos with .funneled/dev run it in their own lint job instead, failing only on new offences.
+        type: boolean
+        default: true
       theme-check-version:
         description: The @shopify/theme-check-node version.
         type: string
@@ -70,10 +74,12 @@ jobs:
           NF_ALLOW_HOSTS: ${{ inputs.allow-hosts }}
         run: node .theme-ci/scripts/theme-checks.mjs "theme/$THEME_ROOT"
       - name: Install Theme Check
+        if: inputs.theme-check
         env:
           VERSION: ${{ inputs.theme-check-version }}
         run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/theme-check" "@shopify/theme-check-node@$VERSION"
       - name: Theme Check
+        if: inputs.theme-check
         env:
           THEME_ROOT: ${{ inputs.theme-root }}
         run: node .theme-ci/scripts/theme-check.mjs "theme/$THEME_ROOT" --modules "$RUNNER_TEMP/theme-check"
